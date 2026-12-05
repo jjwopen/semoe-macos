@@ -24,11 +24,17 @@ curl -fsSL https://raw.githubusercontent.com/jjwopen/semoe-macos/main/install.sh
 curl -fsSL https://raw.githubusercontent.com/jjwopen/semoe-macos/main/install.sh | bash -s -- --right-cmd
 ```
 
+보안 입력(터미널의 Secure Keyboard Entry 등)이 켜진 동안에도 세모이를 쓰려면 `--system`을 붙여 모든 사용자용으로 설치합니다. 관리자 암호가 필요합니다. 확인한 macOS 27에서는 사용자 폴더에 설치하면 보안 입력 중에 ABC로 바뀝니다. 비밀번호 입력칸에서 영문으로 바뀌는 것은 설치 위치와 관계없습니다.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/jjwopen/semoe-macos/main/install.sh | bash -s -- --system
+```
+
 설치 스크립트가 하는 일:
 
 1. 최신 릴리스의 `SemoeIME.zip`을 내려받고 SHA-256을 확인합니다.
 2. 앱이 이 프로젝트의 릴리스 인증서로 서명되었는지 확인합니다(아래 "보안" 참고).
-3. `~/Library/Input Methods/SemoeIME.app`에 설치하고 입력 소스로 등록합니다.
+3. `~/Library/Input Methods/SemoeIME.app`(`--system`이면 `/Library/Input Methods/SemoeIME.app`)에 설치하고 입력 소스로 등록합니다.
 
 ### 처음 설치한 뒤 한 번만
 
@@ -51,7 +57,7 @@ open ~/Library/Input\ Methods/SemoeIME.app
 
 ### 업데이트 · 제거
 
-- **업데이트**: 설치 명령을 다시 실행합니다. 같은 인증서로 서명하므로 입력 모니터링 권한은 유지됩니다.
+- **업데이트**: 설치 명령을 다시 실행합니다. `--system`으로 설치했다면 옵션 없이 실행해도 같은 곳에 업데이트합니다. 같은 인증서로 서명하므로 입력 모니터링 권한은 유지됩니다.
 - **제거**: 아래 명령을 실행합니다. `bash -s -- --purge`를 붙이면 설정과 로그까지 지웁니다.
 
   ```sh
@@ -116,7 +122,7 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin
 cargo install cbindgen --locked
 git clone https://github.com/Sinseiki/Semo-e_keyboard ../Semo-e_keyboard   # 데이터 다시 만들 때만
 scripts/setup-dev-signing.sh   # 선택: 개발용 인증서 (빌드할 때마다 권한이 풀리지 않게)
-scripts/install-dev.sh         # 빌드 → ~/Library/Input Methods에 설치
+scripts/install-dev.sh         # 빌드 → ~/Library/Input Methods에 설치 (--system: /Library/Input Methods)
 cargo test
 ```
 
