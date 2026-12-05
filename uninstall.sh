@@ -6,19 +6,28 @@
 set -euo pipefail
 
 BUNDLE_ID="io.github.jjwopen.inputmethod.Semoe"
-APP="$HOME/Library/Input Methods/SemoeIME.app"
+USER_APP="$HOME/Library/Input Methods/SemoeIME.app"
+SYSTEM_APP="/Library/Input Methods/SemoeIME.app"
 AGENT_LABEL="io.github.jjwopen.semoe.right-command"
 AGENT="$HOME/Library/LaunchAgents/$AGENT_LABEL.plist"
 
 purge=false
 [[ "${1:-}" == --purge ]] && purge=true
 
-if [[ -x "$APP/Contents/MacOS/SemoeIME" ]]; then
-    "$APP/Contents/MacOS/SemoeIME" --unregister || true
-fi
-pkill -x SemoeIME 2>/dev/null || true
-rm -rf "$APP"
-echo "입력기를 지웠습니다: $APP"
+for app in "$USER_APP" "$SYSTEM_APP"; do
+    [[ -d "$app" ]] || continue
+    if [[ -x "$app/Contents/MacOS/SemoeIME" ]]; then
+        "$app/Contents/MacOS/SemoeIME" --unregister || true
+    fi
+    pkill -x SemoeIME 2>/dev/null || true
+    # 전역 설치본은 관리자 암호가 필요하다.
+    if [[ "$app" == "$SYSTEM_APP" ]]; then
+        sudo rm -rf "$app"
+    else
+        rm -rf "$app"
+    fi
+    echo "입력기를 지웠습니다: $app"
+done
 
 if [[ -f "$AGENT" ]]; then
     launchctl bootout "gui/$(id -u)" "$AGENT" 2>/dev/null || true

@@ -5,6 +5,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/jjwopen/semoe-macos/main/install.sh | bash -s -- --right-cmd
 #
 # 옵션
+#   --system          모든 사용자용으로 /Library/Input Methods에 설치 (관리자 암호 필요)
+#                     보안 입력 중에도 세모이를 쓰려면 필요하다. 이미 이렇게 설치했으면 없어도 같은 곳에 업데이트한다.
 #   --version vX.Y.Z  특정 릴리스 설치 (기본: 최신)
 #   --right-cmd       오른쪽 Command를 F18로 바꾸는 LaunchAgent도 설치 (한/영 전환용)
 #   --zip <파일>       내려받지 않고 이 zip으로 설치 (시험용)
@@ -18,8 +20,8 @@ REPO="jjwopen/semoe-macos"
 EXPECTED_CERT_SHA1=6567a14962fdeadb31c85ade1e0437b334ff1f8f
 BUNDLE_ID="io.github.jjwopen.inputmethod.Semoe"
 # 시험용: SEMOE_INSTALL_DIR로 설치 위치를 바꾸고, SEMOE_SKIP_REGISTER=1이면 등록·실행을 건너뛴다.
-DEST_DIR="${SEMOE_INSTALL_DIR:-$HOME/Library/Input Methods}"
-APP="$DEST_DIR/SemoeIME.app"
+USER_DIR="$HOME/Library/Input Methods"
+SYSTEM_DIR="/Library/Input Methods"
 AGENT_LABEL="io.github.jjwopen.semoe.right-command"
 AGENT="$HOME/Library/LaunchAgents/$AGENT_LABEL.plist"
 # 오른쪽 Command(HID 0x7000000E7) → F18(0x70000006D)
@@ -28,18 +30,39 @@ RIGHT_CMD_MAPPING='{"UserKeyMapping":[{"HIDKeyboardModifierMappingSrc":0x7000000
 version=latest
 zip=""
 right_cmd=false
+system=false
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --version) version="$2"; shift 2 ;;
         --zip) zip="$2"; shift 2 ;;
         --right-cmd) right_cmd=true; shift ;;
-        -h|--help) sed -n '2,13p' "$0" 2>/dev/null || true; exit 0 ;;
+        --system) system=true; shift ;;
+        -h|--help) sed -n '2,15p' "$0" 2>/dev/null || true; exit 0 ;;
         *) echo "알 수 없는 옵션: $1" >&2; exit 2 ;;
     esac
 done
 
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 fail() { printf '설치 실패: %s\n' "$*" >&2; exit 1; }
+# 전역 설치할 때만 파일 작업을 관리자 권한으로 한다. 입력 소스 등록과 실행은 늘 지금 사용자로 한다.
+as_owner() { if $system; then sudo "$@"; else "$@"; fi; }
+
+# 스크립트 전체를 sudo로 실행하면 입력 소스가 root에게 등록된다.
+[[ "$EUID" -ne 0 ]] || fail "sudo 없이 실행하세요. 관리자 암호는 필요할 때 묻습니다"
+
+# 전역 설치본이 있는데 사용자 폴더에 또 설치하면 같은 입력기가 두 개가 된다.
+if [[ -z "${SEMOE_INSTALL_DIR:-}" && -d "$SYSTEM_DIR/SemoeIME.app" ]]; then
+    system=true
+fi
+if [[ -n "${SEMOE_INSTALL_DIR:-}" ]]; then
+    $system && fail "--system과 SEMOE_INSTALL_DIR는 함께 쓸 수 없습니다"
+    DEST_DIR="$SEMOE_INSTALL_DIR"
+elif $system; then
+    DEST_DIR="$SYSTEM_DIR"
+else
+    DEST_DIR="$USER_DIR"
+fi
+APP="$DEST_DIR/SemoeIME.app"
 
 major=$(sw_vers -productVersion | cut -d. -f1)
 [[ "$major" -ge 13 ]] || fail "macOS 13 이상이 필요합니다 (지금 $(sw_vers -productVersion))"
@@ -72,11 +95,19 @@ leaf=$(codesign -dr - "$new" 2>&1 | sed -n 's/.*certificate leaf = H"\([0-9a-f]*
 installed_version=$("$new/Contents/MacOS/SemoeIME" --version 2>/dev/null || echo "?")
 
 say "설치 중: 세모이 $installed_version → $APP"
+# 암호를 먼저 받아, 실패해도 실행 중인 입력기와 기존 설치본이 그대로 남게 한다.
+if $system; then
+    sudo -v || fail "관리자 권한이 필요합니다"
+fi
 [[ "${SEMOE_SKIP_REGISTER:-}" == 1 ]] || pkill -x SemoeIME 2>/dev/null || true
-mkdir -p "$DEST_DIR"
-rm -rf "$APP"
-ditto "$new" "$APP"
-xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+as_owner mkdir -p "$DEST_DIR"
+as_owner rm -rf "$APP"
+as_owner ditto "$new" "$APP"
+as_owner xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+if $system; then
+    sudo chown -R root:wheel "$APP"
+    rm -rf "$USER_DIR/SemoeIME.app"
+fi
 
 if [[ "${SEMOE_SKIP_REGISTER:-}" != 1 ]]; then
     if ! "$APP/Contents/MacOS/SemoeIME" --register; then
